@@ -1,61 +1,45 @@
 # Chasing Jake Growth Autopilot
 
-A Claude Web-compatible remote MCP starter for YouTube research and channel-growth workflows.
+A low-cost, vidIQ-independent YouTube research MCP starter for Chasing Jake.
 
-## What it does
-- Read public channel/video data using the YouTube Data API.
-- Search public videos and inspect public statistics.
-- Read private channel Analytics when the channel owner authorizes read-only access.
-- Prepare approval-ready video briefs. This version does **not** publish videos or reply to comments.
+## Research stack (no vidIQ required)
+- **YouTube Data API v3:** discover public videos, compare views and publication dates, and inspect public channel/video statistics.
+- **Google Trends (manual companion):** use https://trends.google.com/trends/ to check whether a story/search interest is rising or falling. There is no official Google Trends API configured in this starter.
+- **AI analysis:** turn research results into topic angles, title options, thumbnail concepts, and approval-ready briefs.
 
-## Google Cloud setup
-1. Enable **YouTube Data API v3** and **YouTube Analytics API**.
-2. Create an API key for public data; restrict it to YouTube Data API v3.
-3. Create an OAuth Client ID with application type **Web application**.
-4. Add this exact Authorized redirect URI for local setup: `http://localhost:8080/`.
-5. Configure the OAuth consent screen. If the app is in Testing, add the channel-owner Google account as a test user.
-6. Download the OAuth client JSON. Save it locally as `client_secret.json`. Never upload it to GitHub or share it in chat.
-
-## Generate the private Analytics token on your PC
-Run these commands in the repository folder (Windows PowerShell):
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python auth_setup.py
-```
-
-The browser will open Google consent. Sign in with the Google account that owns/manages the Chasing Jake channel and approve the **YouTube Analytics read-only** permission. The script saves `google_token.json` locally. Keep this file private. The OAuth client JSON and token file are ignored by Git.
-
-## Deploy on Render
-1. Create a Render Web Service from this GitHub repository.
-2. Build command: `pip install -r requirements.txt`
-3. Start command: `python server.py`
-4. Add environment variables in Render:
-   - `MCP_TRANSPORT` = `streamable-http`
-   - `HOST` = `0.0.0.0`
-   - `YOUTUBE_API_KEY` = your API key
-   - `CHANNEL_ID` = your channel ID
-   - `GOOGLE_TOKEN_JSON` = paste the complete contents of local `google_token.json` into this secret field
-5. Never put API keys, OAuth client secrets, or token JSON in GitHub, source code, or chat.
-
-The OAuth client uses localhost only for the one-time local authorization. The deployed server uses the refresh token stored in `GOOGLE_TOKEN_JSON`; it does not need a public OAuth callback URL for this read-only token-based setup.
-
-## Local server
-```powershell
-python server.py
-```
+This is a research assistant, not a guarantee of views or virality. Public competitor data does not include their private CTR, retention, impressions, or revenue.
 
 ## Tools
-- `channel_overview`
-- `search_public_videos`
-- `video_public_stats`
-- `my_channel_analytics`
-- `prepare_video_idea`
+- `channel_overview` — public channel details and counts.
+- `search_public_videos` — search public YouTube videos and return public view/like/comment counts.
+- `topic_research` — search a business-story topic and calculate transparent descriptive comparisons (views per day and sample median). These are research signals, not a viral prediction.
+- `video_public_stats` — inspect public statistics for a video.
+- `my_channel_analytics` — private channel Analytics; requires a valid owner OAuth token.
+- `prepare_video_idea` — create a draft brief that requires your review.
 
-## Limits and approval
-- Competitors' private impressions, CTR, retention, and revenue are not publicly available.
-- Private Analytics requires the channel owner's OAuth consent.
-- Publishing and comment replies are disabled in this version. All content ideas remain drafts for owner review.
-- YouTube API quotas and hosting free-tier limits apply. No view or subscriber growth is guaranteed.
+## Setup
+1. Enable **YouTube Data API v3** in Google Cloud.
+2. Create an API key and restrict it to YouTube Data API v3.
+3. Set `YOUTUBE_API_KEY` as a private environment variable.
+4. Set `CHANNEL_ID` to the Chasing Jake channel ID.
+5. Install dependencies with `pip install -r requirements.txt`, then run `python server.py`.
+
+For local configuration, copy `.env.example` to `.env` and fill in the values. Never commit `.env`, API keys, OAuth client secrets, or token files to GitHub or share them in chat.
+
+## Private Analytics status
+The private Analytics tool is included, but a valid authorized-user OAuth token must be generated separately. The earlier README instructions referred to an `auth_setup.py` helper that is not present in this repository; do not run that command. Until a verified OAuth setup helper is added, use the public research tools. Do not paste credentials into chat or commit them to GitHub.
+
+## Approval and publishing
+- This version does **not** upload or publish videos.
+- It does **not** post comments.
+- Ideas and content briefs remain drafts for owner review.
+- Publishing must remain a manual action after your approval.
+
+## Windows note
+This project needs a supported Python version and compatible runtime. Windows 7 may not support current Python/dependency versions, so don't assume the setup commands will work there. The research workflow can still be used through Claude Web by pasting YouTube search results and Google Trends observations into the chat.
+
+## Cost and limitations
+- No vidIQ account or subscription is required.
+- YouTube Data API has a daily quota; requests consume quota.
+- Google Trends checking is manual in this version.
+- No subscriber/view growth is guaranteed.
