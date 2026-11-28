@@ -1,42 +1,61 @@
 # Chasing Jake Growth Autopilot
 
-A Claude Web-compatible remote MCP starter for YouTube channel research and growth workflows.
+A Claude Web-compatible remote MCP starter for YouTube research and channel-growth workflows.
 
-## What this starter does
-- Read public channel/video data through the YouTube Data API.
-- Search public YouTube videos and inspect public statistics.
-- Read private YouTube Analytics reports when OAuth credentials are configured.
-- Create approval-ready content plans. This first release does **not** publish videos or reply to comments.
-- Keeps credentials out of Git.
+## What it does
+- Read public channel/video data using the YouTube Data API.
+- Search public videos and inspect public statistics.
+- Read private channel Analytics when the channel owner authorizes read-only access.
+- Prepare approval-ready video briefs. This version does **not** publish videos or reply to comments.
 
-## Architecture
-Claude Web (remote MCP connector) -> HTTPS MCP server -> YouTube Data API / YouTube Analytics API.
+## Google Cloud setup
+1. Enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. Create an API key for public data; restrict it to YouTube Data API v3.
+3. Create an OAuth Client ID with application type **Web application**.
+4. Add this exact Authorized redirect URI for local setup: `http://localhost:8080/`.
+5. Configure the OAuth consent screen. If the app is in Testing, add the channel-owner Google account as a test user.
+6. Download the OAuth client JSON. Save it locally as `client_secret.json`. Never upload it to GitHub or share it in chat.
 
-## Deploy (free/minimum-cost)
-1. Create a Google Cloud project and enable **YouTube Data API v3** and **YouTube Analytics API**.
-2. Create an API key for public data. Restrict it to YouTube Data API v3.
-3. Deploy this repository as a Python web service on a host that supports persistent HTTPS services (for example, Render). Build: `pip install -r requirements.txt`; start: `python server.py`.
-4. Set environment variables `YOUTUBE_API_KEY` and `CHANNEL_ID`. Set `MCP_TRANSPORT=streamable-http`, `HOST=0.0.0.0`, and the host-provided `PORT`.
-5. Add the deployed HTTPS MCP endpoint to Claude Web's custom/remote MCP connector settings. The exact URL depends on the host's MCP mount path; check its service logs after deployment.
-6. For private Analytics, create OAuth credentials in Google Cloud with YouTube Analytics read-only scope, complete the OAuth consent flow for the channel owner, and set `GOOGLE_TOKEN_JSON` as a secure environment secret. Never commit token JSON or client secrets.
+## Generate the private Analytics token on your PC
+Run these commands in the repository folder (Windows PowerShell):
 
-## Environment
-See [.env.example](.env.example). Do not put secrets in GitHub.
-
-## Local run
-```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env
+python auth_setup.py
+```
+
+The browser will open Google consent. Sign in with the Google account that owns/manages the Chasing Jake channel and approve the **YouTube Analytics read-only** permission. The script saves `google_token.json` locally. Keep this file private. The OAuth client JSON and token file are ignored by Git.
+
+## Deploy on Render
+1. Create a Render Web Service from this GitHub repository.
+2. Build command: `pip install -r requirements.txt`
+3. Start command: `python server.py`
+4. Add environment variables in Render:
+   - `MCP_TRANSPORT` = `streamable-http`
+   - `HOST` = `0.0.0.0`
+   - `YOUTUBE_API_KEY` = your API key
+   - `CHANNEL_ID` = your channel ID
+   - `GOOGLE_TOKEN_JSON` = paste the complete contents of local `google_token.json` into this secret field
+5. Never put API keys, OAuth client secrets, or token JSON in GitHub, source code, or chat.
+
+The OAuth client uses localhost only for the one-time local authorization. The deployed server uses the refresh token stored in `GOOGLE_TOKEN_JSON`; it does not need a public OAuth callback URL for this read-only token-based setup.
+
+## Local server
+```powershell
 python server.py
 ```
 
-## Important limits
-- Public competitor data is limited to what YouTube exposes publicly. Competitors' impressions, CTR, retention, and private revenue are not available.
-- Private channel analytics require OAuth authorization by the channel owner.
-- This starter is read-only for YouTube. No video can be published and no comment can be posted from this version.
-- YouTube API quotas and host free-tier limits apply. Views and subscriber growth cannot be guaranteed.
+## Tools
+- `channel_overview`
+- `search_public_videos`
+- `video_public_stats`
+- `my_channel_analytics`
+- `prepare_video_idea`
 
-## Approval policy
-Future write actions must use a two-step flow: prepare a proposed action, then execute only after a separate explicit approval from the channel owner. Never auto-publish.
+## Limits and approval
+- Competitors' private impressions, CTR, retention, and revenue are not publicly available.
+- Private Analytics requires the channel owner's OAuth consent.
+- Publishing and comment replies are disabled in this version. All content ideas remain drafts for owner review.
+- YouTube API quotas and hosting free-tier limits apply. No view or subscriber growth is guaranteed.
