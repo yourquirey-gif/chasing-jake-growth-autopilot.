@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: chasing-jake-growth-autopilot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    envVars:
+      - key: MCP_TRANSPORT
+        value: streamable-http
+      - key: HOST
+        value: 0.0.0.0
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: CHANNEL_ID
+        sync: false
+      - key: GOOGLE_TOKEN_JSON
+        sync: false
