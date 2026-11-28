@@ -1,7 +1,7 @@
 """Read-only, vidIQ-independent YouTube research MCP server for Chasing Jake."""
 import json
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from dotenv import load_dotenv
