@@ -1,7 +1,7 @@
-"""Read-only YouTube MCP server for Chasing Jake."""
+"""Read-only, vidIQ-independent YouTube research MCP server for Chasing Jake."""
 import json
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timezone
 from typing import Any
 
 from dotenv import load_dotenv
@@ -23,7 +23,7 @@ def youtube():
 def analytics():
     raw = os.getenv("GOOGLE_TOKEN_JSON")
     if not raw:
-        raise ValueError("Private Analytics requires GOOGLE_TOKEN_JSON. See README.md OAuth setup.")
+        raise ValueError("Private Analytics requires GOOGLE_TOKEN_JSON. Public research tools do not need it.")
     info = json.loads(raw)
     creds = Credentials.from_authorized_user_info(info, scopes=[
         "https://www.googleapis.com/auth/yt-analytics.readonly"
@@ -33,6 +33,39 @@ def analytics():
 
 def clean(obj: Any):
     return json.loads(json.dumps(obj, default=str))
+
+
+def _search_videos(query: str, max_results: int = 10, order: str = "relevance") -> list:
+    max_results = max(1, min(int(max_results), 25))
+    if order not in {"relevance", "date", "viewCount", "rating"}:
+        order = "relevance"
+    api = youtube()
+    found = api.search().list(part="snippet", q=query, type="video", maxResults=max_results, order=order).execute()
+    ids = [x["id"]["videoId"] for x in found.get("items", [])]
+    stats = api.videos().list(part="statistics,contentDetails", id=",".join(ids)).execute() if ids else {"items": []}
+    by_id = {x["id"]: x for x in stats.get("items", [])}
+    rows = []
+    now = datetime.now(timezone.utc)
+    for item in found.get("items", []):
+        vid = item["id"]["videoId"]
+        published = item["snippet"]["publishedAt"]
+        published_dt = datetime.fromisoformat(published.replace("Z", "+00:00"))
+        age_days = max(1, (now - published_dt).days)
+        stat = by_id.get(vid, {}).get("statistics", {})
+        views = int(stat.get("viewCount", 0))
+        rows.append({
+            "video_id": vid,
+            "title": item["snippet"]["title"],
+            "channel": item["snippet"]["channelTitle"],
+            "published_at": published,
+            "age_days": age_days,
+            "views": views,
+            "views_per_day_since_publish": round(views / age_days, 1),
+            "likes": int(stat.get("likeCount", 0)),
+            "comments": int(stat.get("commentCount", 0)),
+            "url": f"https://www.youtube.com/watch?v={vid}"
+        })
+    return rows
 
 
 @mcp.tool()
@@ -47,22 +80,24 @@ def channel_overview(channel_id: str = "") -> dict:
 
 @mcp.tool()
 def search_public_videos(query: str, max_results: int = 10, order: str = "relevance") -> dict:
-    """Search public YouTube videos. Useful for topic and competitor research."""
-    max_results = max(1, min(int(max_results), 25))
-    if order not in {"relevance", "date", "viewCount", "rating"}:
-        order = "relevance"
-    api = youtube()
-    found = api.search().list(part="snippet", q=query, type="video", maxResults=max_results, order=order).execute()
-    ids = [x["id"]["videoId"] for x in found.get("items", [])]
-    stats = api.videos().list(part="statistics,contentDetails", id=",".join(ids)).execute() if ids else {"items": []}
-    by_id = {x["id"]: x for x in stats.get("items", [])}
-    rows = []
-    for item in found.get("items", []):
-        vid = item["id"]["videoId"]
-        rows.append({"video_id": vid, "title": item["snippet"]["title"], "channel": item["snippet"]["channelTitle"],
-                     "published_at": item["snippet"]["publishedAt"], "url": f"https://www.youtube.com/watch?v={vid}",
-                     "statistics": by_id.get(vid, {}).get("statistics", {})})
-    return {"results": rows}
+    """Search public YouTube videos and return public stats. No vidIQ account is used."""
+    return {"query": query, "results": _search_videos(query, max_results, order)}
+
+
+@mcp.tool()
+def topic_research(topic: str, max_results: int = 15) -> dict:
+    """Research a business-story topic using public YouTube results; descriptive metrics are not a virality prediction."""
+    rows = _search_videos(topic, max_results, "viewCount")
+    rates = sorted(x["views_per_day_since_publish"] for x in rows)
+    median_rate = rates[len(rates) // 2] if rates else 0
+    return {
+        "topic": topic,
+        "sample_size": len(rows),
+        "sample_median_views_per_day": median_rate,
+        "results": rows,
+        "interpretation": "Compare several related searches and channel sizes. Views-per-day is a rough descriptive signal, not proof of demand or a prediction. Check Google Trends manually for interest over time.",
+        "google_trends_url": "https://trends.google.com/trends/"
+    }
 
 
 @mcp.tool()
@@ -75,8 +110,8 @@ def video_public_stats(video_id: str) -> dict:
 @mcp.tool()
 def my_channel_analytics(start_date: str = "", end_date: str = "", metrics: str = "views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost") -> dict:
     """Read private channel-level YouTube Analytics. Requires channel-owner OAuth token."""
-    end = end_date or (date.today() - timedelta(days=2)).isoformat()
-    start = start_date or (date.today() - timedelta(days=30)).isoformat()
+    end = end_date or (date.today().replace(day=max(1, date.today().day - 2))).isoformat()
+    start = start_date or (date.today()).isoformat()
     allowed = {"views", "estimatedMinutesWatched", "averageViewDuration", "subscribersGained", "subscribersLost", "likes", "comments", "shares"}
     selected = [m.strip() for m in metrics.split(",") if m.strip() in allowed]
     if not selected:
@@ -96,7 +131,8 @@ def prepare_video_idea(title: str, angle: str, target_audience: str = "English-s
         "proposed_title": title,
         "story_angle": angle,
         "target_audience": target_audience,
-        "checklist": ["Verify every factual claim and source", "Review title and thumbnail promise",
+        "checklist": ["Check Google Trends interest", "Compare relevant YouTube videos and their age/views",
+                      "Verify every factual claim and source", "Review title and thumbnail promise",
                       "Check originality and copyright", "Owner approval required before production or publishing"],
         "publishing": "DISABLED_IN_THIS_VERSION"
     }
